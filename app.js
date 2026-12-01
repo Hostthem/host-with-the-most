@@ -12,7 +12,7 @@ const NL = String.fromCharCode(10);
 
 /* ---------- Domain models ---------- */
 class Service {
-  constructor(id, name, icon, desc, rate) { Object.assign(this, {id, name, icon, desc, rate}); }
+  constructor(id, name, icon, desc, rate, unit = 'day') { Object.assign(this, {id, name, icon, desc, rate, unit}); }
 }
 class Catalog {
   constructor() {
@@ -22,7 +22,8 @@ class Catalog {
       new Service('usher', 'Ushers & Registration', '🎟️', 'Smooth check-in, seating and guest flow without the queues.', 15000),
       new Service('vip', 'VIP & Protocol Hosts', '🥂', 'Discreet, well-trained hosts for dignitaries and special guests.', 20000),
       new Service('brand', 'Brand Ambassadors', '🌟', 'Charming promoters who make your product the talk of the room.', 40000),
-      new Service('serve', 'Catering & Service Staff', '🍽️', 'Attentive servers who keep every glass and plate on point.', 35000)
+      new Service('serve', 'Catering & Service Staff', '🍽️', 'Attentive servers who keep every glass and plate on point.', 35000),
+      new Service('consult', 'Business & Marketing Consultancy', '📈', 'Expert guidance to plan, brand and grow your business.', 300000, 'week')
     ];
   }
   find(id) { return this.items.find(s => s.id === id); }
@@ -38,18 +39,21 @@ class Cart {
   constructor(catalog, store, policy) {
     this.catalog = catalog; this.store = store; this.policy = policy;
     const s = store.get('hwtm-cart', {});
-    this.lines = s.lines || {}; this.days = s.days || 1; this.date = s.date || '';
+    this.lines = s.lines || {}; this.days = s.days || 1; this.weeks = s.weeks || 1; this.date = s.date || '';
   }
-  save() { this.store.set('hwtm-cart', {lines: this.lines, days: this.days, date: this.date}); }
+  save() { this.store.set('hwtm-cart', {lines: this.lines, days: this.days, weeks: this.weeks, date: this.date}); }
   setQty(id, q) { q = Math.max(0, Math.min(200, q)); if (q) this.lines[id] = q; else delete this.lines[id]; this.save(); }
   setDays(d) { this.days = Math.max(1, Math.min(60, +d || 1)); this.save(); }
+  setWeeks(w) { this.weeks = Math.max(1, Math.min(52, +w || 1)); this.save(); }
   get staff() { return Object.values(this.lines).reduce((a, b) => a + b, 0); }
-  get staffDays() { return this.staff * this.days; }
-  get entries() { return Object.entries(this.lines).map(([id, q]) => ({s: this.catalog.find(id), qty: q, total: this.catalog.find(id).rate * q * this.days})); }
+  // Volume discounts count only day-rate event staff, not weekly consultancy.
+  get staffDays() { return this.entries.filter(e => e.s.unit !== 'week').reduce((a, e) => a + e.qty, 0) * this.days; }
+  get hasWeekly() { return this.entries.some(e => e.s.unit === 'week'); }
+  get entries() { return Object.entries(this.lines).map(([id, q]) => { const s = this.catalog.find(id), n = s.unit === 'week' ? this.weeks : this.days; return {s, qty: q, n, total: s.rate * q * n}; }); }
   get subtotal() { return this.entries.reduce((a, e) => a + e.total, 0); }
-  get discount() { return this.subtotal * this.policy.discountFor(this.staffDays); }
+  get discount() { return this.entries.filter(e => e.s.unit !== 'week').reduce((a, e) => a + e.total, 0) * this.policy.discountFor(this.staffDays); }
   get total() { return this.subtotal - this.discount; }
-  clear() { this.lines = {}; this.days = 1; this.date = ''; this.save(); }
+  clear() { this.lines = {}; this.days = 1; this.weeks = 1; this.date = ''; this.save(); }
 }
 class Order {
   constructor(cart, d) {
@@ -60,7 +64,7 @@ class Order {
   get message() {
     const d = this.details;
     const L = ['*New booking request ' + this.ref + '*', 'Name: ' + d.name, 'Phone: ' + d.phone, 'Event date: ' + this.date, 'Venue: ' + d.venue, ''];
-    this.entries.forEach(e => L.push(e.qty + ' x ' + e.s.name + ' x ' + this.days + ' day(s) = ' + money(e.total)));
+    this.entries.forEach(e => L.push(e.qty + ' x ' + e.s.name + ' x ' + e.n + (e.s.unit === 'week' ? ' week(s)' : ' day(s)') + ' = ' + money(e.total)));
     if (this.discount) L.push('Volume discount: -' + money(this.discount));
     L.push('Total: ' + money(this.total), 'Payment: ' + d.pay + ' (' + money(d.amount) + ' now)');
     if (d.txid) L.push('MoMo ID: ' + d.txid + ' from ' + d.sender);
@@ -136,7 +140,7 @@ class HomeView extends View {
     return `<div class='hero'><div class='wrap'><p class='tag'>Your Event Our Passion</p><h1>Every great event starts with a great welcome.</h1>
 <p>Trained, elegant and reliable hostesses and hospitality staff for weddings, conferences, launches and galas.</p>
 <a class='btn' href='#book'>Book your staff</a><a class='btn alt' href='#services'>See services</a><a class='btn wa' href='https://wa.me/${WA}' target='_blank' rel='noopener'>Chat on WhatsApp</a></div></div>
-<section><div class='wrap'><h2>What we do</h2><div class='grid'>${a.catalog.items.map(s => `<div class='card'><div class='ic'>${s.icon}</div><h3>${s.name}</h3><p class='muted'>${s.desc}</p><div class='price'>from ${money(s.rate)} / day</div></div>`).join('')}</div></div></section>
+<section><div class='wrap'><h2>What we do</h2><div class='grid'>${a.catalog.items.map(s => `<div class='card'><div class='ic'>${s.icon}</div><h3>${s.name}</h3><p class='muted'>${s.desc}</p><div class='price'>from ${money(s.rate)} / ${s.unit}</div></div>`).join('')}</div></div></section>
 <section class='alt-bg'><div class='wrap'><div class='stats'><div><b>500+</b>events staffed</div><div><b>10 to 200</b>team sizes</div><div><b>24h</b>quote response</div></div></div></section>
 <section><div class='wrap'><h2>Real events, real moments</h2><p class='muted'>Photos and videos from events our team has worked.</p>${new Gallery().html()}<p style='margin-top:24px'><a class='btn' href='#experiences'>See all experiences</a></p></div></section>`;
   }
@@ -155,8 +159,8 @@ class AboutView extends View {
 }
 class ServicesView extends View {
   html() {
-    return `<section><div class='wrap'><h1>Services & rates</h1><p class='muted'>Rates are per person, per day. Larger bookings earn automatic discounts: 5% from 20 staff-days, 10% from 40.</p>
-<div class='grid'>${this.app.catalog.items.map(s => `<div class='card'><div class='ic'>${s.icon}</div><h3>${s.name}</h3><p class='muted'>${s.desc}</p><div class='price'>${money(s.rate)} / person / day</div></div>`).join('')}</div>
+    return `<section><div class='wrap'><h1>Services & rates</h1><p class='muted'>Event staff rates are per person, per day. Consultancy is per person, per week. Larger event-staff bookings earn automatic discounts: 5% from 20 staff-days, 10% from 40.</p>
+<div class='grid'>${this.app.catalog.items.map(s => `<div class='card'><div class='ic'>${s.icon}</div><h3>${s.name}</h3><p class='muted'>${s.desc}</p><div class='price'>${money(s.rate)} / person / ${s.unit}</div></div>`).join('')}</div>
 <p style='margin-top:28px'><a class='btn' href='#book'>Build your booking</a></p></div></section>`;
   }
 }
@@ -164,15 +168,15 @@ class BookView extends View {
   html() {
     const c = this.app.cart;
     return `<section><div class='wrap'><h1>Book your staff</h1><div class='split'><div>
-${this.app.catalog.items.map(s => `<div class='card' style='margin-bottom:12px'><div class='top'><div><b>${s.icon} ${s.name}</b><div class='muted'>${money(s.rate)} / day</div></div>
+${this.app.catalog.items.map(s => `<div class='card' style='margin-bottom:12px'><div class='top'><div><b>${s.icon} ${s.name}</b><div class='muted'>${money(s.rate)} / ${s.unit}</div></div>
 <div class='qty'><button data-id='${s.id}' data-d='-1' aria-label='Fewer ${s.name}'>−</button><b>${c.lines[s.id] || 0}</b><button data-id='${s.id}' data-d='1' aria-label='More ${s.name}'>+</button></div></div></div>`).join('')}
-<label for='days'>Number of days</label><input id='days' type='number' min='1' max='60' value='${c.days}'></div>
+<label for='days'>Number of days (event staff)</label><input id='days' type='number' min='1' max='60' value='${c.days}'>${c.hasWeekly ? `<label for='weeks'>Consultancy duration (weeks)</label><input id='weeks' type='number' min='1' max='52' value='${c.weeks}'>` : ''}</div>
 <div class='card'><h3>Your booking</h3>${this.summary(c)}
 <a class='btn' href='#checkout' ${c.staff ? '' : `style='opacity:.5;pointer-events:none'`}>Continue to checkout</a></div></div></div></section>`;
   }
   summary(c) {
     if (!c.staff) return `<p class='muted'>Nothing here yet. Add staff to see your price.</p>`;
-    return c.entries.map(e => `<div class='row'><span>${e.qty} × ${e.s.name} × ${c.days}d</span><span>${money(e.total)}</span></div>`).join('') +
+    return c.entries.map(e => `<div class='row'><span>${e.qty} × ${e.s.name} × ${e.n}${e.s.unit === 'week' ? 'w' : 'd'}</span><span>${money(e.total)}</span></div>`).join('') +
       (c.discount ? `<div class='row'><span>Volume discount</span><span>−${money(c.discount)}</span></div>` : '') +
       `<div class='row total'><span>Total</span><span>${money(c.total)}</span></div>`;
   }
@@ -180,6 +184,8 @@ ${this.app.catalog.items.map(s => `<div class='card' style='margin-bottom:12px'>
     const c = this.app.cart;
     el.querySelectorAll('.qty button').forEach(b => b.onclick = () => { c.setQty(b.dataset.id, (c.lines[b.dataset.id] || 0) + +b.dataset.d); this.app.render(); });
     el.querySelector('#days').onchange = e => { c.setDays(e.target.value); this.app.render(); };
+    const wk = el.querySelector('#weeks');
+    if (wk) wk.onchange = e => { c.setWeeks(e.target.value); this.app.render(); };
   }
 }
 class CheckoutView extends View {
