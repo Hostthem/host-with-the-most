@@ -43,3 +43,4 @@ footer .grid{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}footer a{d
 .shot img,.shot video{display:block;width:100%;background:#000}
 .shot img{aspect-ratio:4/5;object-fit:cover;object-position:50% 30%}.shot video{aspect-ratio:16/9}
 .shot figcaption{padding:12px 16px;font-size:.92rem;color:var(--muted)}
+.status{display:none;padding:10px 20px;font-size:.92rem;text-align:center;color:#fff}.status.off{display:block;background:#b45309}.status.wait{display:block;background:#065f46}.status a{color:#fff;font-weight:700;margin-left:8px}

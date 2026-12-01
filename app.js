@@ -8,6 +8,8 @@ const money = n => new Intl.NumberFormat('en-US').format(Math.round(n)) + ' FRS'
 const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])).split(String.fromCharCode(39)).join('&#39;').split(String.fromCharCode(34)).join('&quot;');
 const digits = s => String(s).replace(/[^0-9]/g, '');
 const waLink = (t, i = 0) => 'https://wa.me/' + WA_LINES[i].number + '?text=' + encodeURIComponent(t);
+// SMS works without internet, so it is the offline way to send a booking.
+const smsLink = (t, i = 0) => 'sms:+' + WA_LINES[i].number + '?&body=' + encodeURIComponent(t);
 const NL = String.fromCharCode(10);
 
 /* ---------- Domain models ---------- */
@@ -59,7 +61,7 @@ class Order {
   constructor(cart, d) {
     this.ref = 'HWM-' + Date.now().toString(36).toUpperCase().slice(-6);
     this.details = d; this.entries = cart.entries; this.days = cart.days; this.date = cart.date;
-    this.total = cart.total; this.discount = cart.discount;
+    this.total = cart.total; this.discount = cart.discount; this.sent = false;
   }
   get message() {
     const d = this.details;
@@ -226,7 +228,7 @@ class CheckoutView extends View {
     const note = (t, b) => `<b>${t}</b><p class='muted' style='margin:4px 0 0'>${b}</p>`;
     const refresh = () => {
       const p = method(); mf.hidden = p !== 'MTN Mobile Money';
-      panel.innerHTML = p === 'MTN Mobile Money' ? `<b>Pay ${money(due())} by MTN Mobile Money</b><ol style='margin:8px 0 0;padding-left:20px'><li>Dial *126# or open the MoMo app and choose Transfer Money.</li><li>Send ${money(due())} to <b>679 672 445</b> or <b>652 776 492</b>.</li><li>Enter the number you paid from and the transaction ID below.</li></ol>`
+      panel.innerHTML = p === 'MTN Mobile Money' ? `<b>Pay ${money(due())} by MTN Mobile Money</b><ol style='margin:8px 0 0;padding-left:20px'><li>Dial *126# (works without internet) or open the MoMo app and choose Transfer Money.</li><li>Send ${money(due())} to <b>679 672 445</b> or <b>652 776 492</b>.</li><li>Enter the number you paid from and the transaction ID below.</li></ol>`
         : p === 'Orange Money' ? note('Orange Money', 'Submit your request and we will send our Orange Money number on WhatsApp within minutes.')
         : p === 'Bank transfer' ? note('Offline: bank transfer', 'Submit your request and we will send our bank details. Your date is held once the deposit arrives.')
         : note('Offline: cash or invoice', 'Pay cash at our office or settle against an invoice. We will confirm details after you submit.');
@@ -241,9 +243,9 @@ class CheckoutView extends View {
       form.querySelectorAll('[data-e]').forEach(n => n.textContent = errs[n.dataset.e] || '');
       if (Object.keys(errs).length) { const first = form.querySelector('.err:not(:empty)'); if (first) first.scrollIntoView({block: 'center'}); return; }
       app.lastOrder = new Order(app.cart, d);
-      const all = app.store.get('hwtm-orders', []); all.push(app.lastOrder); app.store.set('hwtm-orders', all);
       app.lastOrder.line = +form.querySelector('#waline').value;
-      window.open(waLink(app.lastOrder.message, app.lastOrder.line), '_blank', 'noopener');
+      if (navigator.onLine) { window.open(waLink(app.lastOrder.message, app.lastOrder.line), '_blank', 'noopener'); app.lastOrder.sent = true; }
+      const all = app.store.get('hwtm-orders', []); all.push(app.lastOrder); app.store.set('hwtm-orders', all);
       app.cart.clear(); location.hash = 'confirmation';
     };
   }
@@ -254,9 +256,9 @@ class ConfirmView extends View {
     if (!o) return `<section><div class='wrap ok'><h2>No recent booking</h2><a class='btn' href='#book'>Start a booking</a></div></section>`;
     return `<section><div class='wrap ok'><div style='font-size:3rem'>🎉</div><h1>Thank you, ${esc(o.details.name.split(' ')[0])}!</h1>
 <p>Your booking request is ready. Reference:</p><div class='ref'>${o.ref}</div>
-<p class='muted'>If WhatsApp did not open, tap a green button below to send us your booking. We verify your payment and confirm within 24 hours.</p>
+<p class='muted'>${navigator.onLine ? '' : 'You are offline. Your booking is saved on this phone. '}If WhatsApp did not open, tap a green button below to send us your booking. We verify your payment and confirm within 24 hours.</p>
 <div class='card' style='max-width:460px;margin:24px auto;text-align:left'>${o.entries.map(e => `<div class='row'><span>${e.qty} × ${e.s.name}</span><span>${money(e.total)}</span></div>`).join('')}<div class='row total'><span>Total</span><span>${money(o.total)}</span></div></div>
-${WA_LINES.map((l, i) => `<a class='btn wa' style='margin:4px' href='${esc(waLink(o.message, i))}' target='_blank' rel='noopener'>Send to ${l.display}</a>`).join('')} <a class='btn alt' href='#home'>Back home</a></div></section>`;
+${WA_LINES.map((l, i) => `<a class='btn wa' style='margin:4px' href='${esc(waLink(o.message, i))}' target='_blank' rel='noopener'>Send to ${l.display}</a>`).join('')} <p class='muted' style='margin:16px 0 4px'>No internet? Send it by SMS instead:</p>${WA_LINES.map((l, i) => `<a class='btn alt' style='margin:4px' href='${esc(smsLink(o.message, i))}'>SMS ${l.display}</a>`).join('')}<p style='margin-top:16px'><a class='btn alt' href='#home'>Back home</a></p></div></section>`;
   }
 }
 class ExperiencesView extends View {
@@ -305,6 +307,39 @@ ${WA_LINES.map((l, i) => `<div class='row'><span>Line ${i + 1}</span><a href='te
   }
 }
 
+/* ---------- Offline support ---------- */
+class ConnectionBanner {
+  constructor(app) {
+    this.app = app; this.shown = null;
+    this.el = document.createElement('div');
+    this.el.id = 'status'; this.el.setAttribute('role', 'status');
+    document.querySelector('header').after(this.el);
+    addEventListener('online', () => this.update());
+    addEventListener('offline', () => this.update());
+  }
+  pending() { return this.app.store.get('hwtm-orders', []).filter(o => o.sent === false); }
+  markSent(ref) {
+    const all = this.app.store.get('hwtm-orders', []);
+    all.forEach(o => { if (o.ref === ref) o.sent = true; });
+    this.app.store.set('hwtm-orders', all);
+    setTimeout(() => this.update(), 400);
+  }
+  update() {
+    const p = this.pending();
+    if (!navigator.onLine) {
+      this.el.className = 'status off';
+      this.el.textContent = 'You are offline. You can still browse and book. Your booking is saved on this phone and can be sent by SMS now or WhatsApp later.';
+    } else if (p.length) {
+      const o = Object.assign(Object.create(Order.prototype), p[p.length - 1]);
+      this.el.className = 'status wait';
+      this.el.innerHTML = `Booking ${esc(o.ref)} is waiting to be sent: ${WA_LINES.map((l, i) => `<a data-send href='${esc(waLink(o.message, i))}' target='_blank' rel='noopener'>WhatsApp ${l.display}</a>`).join(' ')}`;
+      this.el.querySelectorAll('a[data-send]').forEach(a => { a.onclick = () => this.markSent(o.ref); });
+    } else {
+      this.el.className = 'status'; this.el.textContent = '';
+    }
+  }
+}
+
 /* ---------- Router & App ---------- */
 class Router {
   constructor(routes, onChange) { this.routes = routes; this.onChange = onChange; addEventListener('hashchange', () => this.go()); }
@@ -324,7 +359,7 @@ class App {
     this.titles = {home: 'Home', about: 'About', services: 'Services', experiences: 'Experiences', book: 'Book', checkout: 'Checkout', confirmation: 'Booking confirmed', faq: 'FAQ', contact: 'Contact'};
     const views = {home: HomeView, about: AboutView, services: ServicesView, book: BookView, checkout: CheckoutView, confirmation: ConfirmView, faq: FaqView, contact: ContactView, experiences: ExperiencesView};
     this.router = new Router(views, r => { this.route = r; this.render(); scrollTo(0, 0); });
-    this.route = this.router.current(); this.render();
+    this.route = this.router.current(); this.banner = new ConnectionBanner(this); this.render();
   }
   render() {
     const view = new (this.router.routes[this.route])(this);
@@ -333,6 +368,7 @@ class App {
     document.getElementById('nav').innerHTML = Object.entries(this.nav).map(([k, v]) =>
       `<a href='#${k}' class='${k === this.route ? 'on' : ''}'>${v}${k === 'book' && this.cart.staff ? `<span class='badge'>${this.cart.staff}</span>` : ''}</a>`).join('');
     document.querySelectorAll('img[data-logo]').forEach(i => { i.src = LOGO; });
+    if (this.banner) this.banner.update();
   }
 }
 new App();
