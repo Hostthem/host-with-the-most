@@ -183,7 +183,7 @@ class BookView extends View {
 ${this.app.catalog.staffing.map(s => `<div class='card' style='margin-bottom:12px'><div class='top'><div><b>${s.icon} ${s.name}</b><div class='muted'>${money(s.rate)} / ${s.unit}</div></div>
 <div class='qty'><button data-id='${s.id}' data-d='-1' aria-label='Fewer ${s.name}'>−</button><b>${c.lines[s.id] || 0}</b><button data-id='${s.id}' data-d='1' aria-label='More ${s.name}'>+</button></div></div></div>`).join('')}
 <label for='days'>Number of days (event staff)</label><input id='days' type='number' min='1' max='60' value='${c.days}'>${c.lines.consult ? `<p class='muted' style='margin-top:16px'>Consultancy added: ${c.lines.consult} person(s) for ${c.weeks} week(s). <a href='#consultancy'>Edit</a></p>` : `<p class='muted' style='margin-top:16px'>Need business or marketing advice too? <a href='#consultancy'>Add consultancy</a></p>`}</div>
-<div class='card'><h3>Your booking</h3>${this.summary(c)}
+<div class='card'><h3>Your booking</h3><div id='sum'>${this.summary(c)}</div>
 <a class='btn' href='#checkout' ${c.staff ? '' : `style='opacity:.5;pointer-events:none'`}>Continue to checkout</a></div></div></div></section>`;
   }
   summary(c) {
@@ -195,7 +195,8 @@ ${this.app.catalog.staffing.map(s => `<div class='card' style='margin-bottom:12p
   mount(el) {
     const c = this.app.cart;
     el.querySelectorAll('.qty button').forEach(b => b.onclick = () => { c.setQty(b.dataset.id, (c.lines[b.dataset.id] || 0) + +b.dataset.d); this.app.render(); });
-    el.querySelector('#days').onchange = e => { c.setDays(e.target.value); this.app.render(); };
+    // Update the price live without redrawing the page, so a following tap on + or - is never lost.
+    el.querySelector('#days').oninput = e => { c.setDays(e.target.value); el.querySelector('#sum').innerHTML = this.summary(c); };
   }
 }
 class ConsultancyView extends View {
@@ -206,14 +207,14 @@ class ConsultancyView extends View {
 <div class='qty'><button data-d='-1' aria-label='Fewer consultants'>\u2212</button><b>${q}</b><button data-d='1' aria-label='More consultants'>+</button></div></div>
 <label for='weeks'>Number of weeks</label><input id='weeks' type='number' min='1' max='52' value='${c.weeks}'>
 <h3 style='margin-top:24px'>How it works</h3><ol class='muted' style='margin:0;padding-left:20px'><li>Choose how many consultants and for how many weeks.</li><li>Check out and send us your booking on WhatsApp.</li><li>We confirm within 24 hours and agree your start date.</li></ol></div>
-<div class='card'><h3>Your booking</h3>${new BookView(this.app).summary(c)}
+<div class='card'><h3>Your booking</h3><div id='sum'>${new BookView(this.app).summary(c)}</div>
 <a class='btn' href='#checkout' ${c.staff ? '' : `style='opacity:.5;pointer-events:none'`}>Continue to checkout</a>
 <p class='muted' style='font-size:.9rem'>Want event staff as well? <a href='#book'>Add hostesses and more</a>.</p></div></div></div></section>`;
   }
   mount(el) {
     const c = this.app.cart;
     el.querySelectorAll('.qty button').forEach(b => b.onclick = () => { c.setQty('consult', (c.lines.consult || 0) + +b.dataset.d); this.app.render(); });
-    el.querySelector('#weeks').onchange = e => { c.setWeeks(e.target.value); this.app.render(); };
+    el.querySelector('#weeks').oninput = e => { c.setWeeks(e.target.value); el.querySelector('#sum').innerHTML = new BookView(this.app).summary(c); };
   }
 }
 class CheckoutView extends View {
