@@ -29,6 +29,8 @@ class Catalog {
     ];
   }
   find(id) { return this.items.find(s => s.id === id); }
+  get staffing() { return this.items.filter(s => s.unit !== 'week'); }
+  get consultancy() { return this.items.find(s => s.id === 'consult'); }
 }
 class Store {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
@@ -129,6 +131,11 @@ class Gallery {
   }
 }
 
+const consultBand = cat => {
+  const s = cat.consultancy;
+  return `<div class='card feature'><div class='ic'>${s.icon}</div><div><h3>${s.name}</h3><p class='muted'>${s.desc}</p><div class='price'>${money(s.rate)} / person / week</div><p><a class='btn' href='#consultancy'>Book consultancy</a></p></div></div>`;
+};
+
 /* ---------- Views ---------- */
 class View {
   constructor(app) { this.app = app; }
@@ -142,8 +149,9 @@ class HomeView extends View {
     return `<div class='hero'><div class='wrap'><p class='tag'>Your Event Our Passion</p><h1>Every great event starts with a great welcome.</h1>
 <p>Trained, elegant and reliable hostesses and hospitality staff for weddings, conferences, launches and galas.</p>
 <a class='btn' href='#book'>Book your staff</a><a class='btn alt' href='#services'>See services</a><a class='btn wa' href='https://wa.me/${WA}' target='_blank' rel='noopener'>Chat on WhatsApp</a></div></div>
-<section><div class='wrap'><h2>What we do</h2><div class='grid'>${a.catalog.items.map(s => `<div class='card'><div class='ic'>${s.icon}</div><h3>${s.name}</h3><p class='muted'>${s.desc}</p><div class='price'>from ${money(s.rate)} / ${s.unit}</div></div>`).join('')}</div></div></section>
-<section class='alt-bg'><div class='wrap'><div class='stats'><div><b>500+</b>events staffed</div><div><b>10 to 200</b>team sizes</div><div><b>24h</b>quote response</div></div></div></section>
+<section><div class='wrap'><h2>Event staffing</h2><div class='grid'>${a.catalog.staffing.map(s => `<div class='card'><div class='ic'>${s.icon}</div><h3>${s.name}</h3><p class='muted'>${s.desc}</p><div class='price'>from ${money(s.rate)} / ${s.unit}</div></div>`).join('')}</div></div></section>
+<section class='alt-bg'><div class='wrap'><h2>Business & Marketing Consultancy</h2>${consultBand(a.catalog)}</div></section>
+<section><div class='wrap'><div class='stats'><div><b>500+</b>events staffed</div><div><b>10 to 200</b>team sizes</div><div><b>24h</b>quote response</div></div></div></section>
 <section><div class='wrap'><h2>Real events, real moments</h2><p class='muted'>Photos and videos from events our team has worked.</p>${new Gallery().html()}<p style='margin-top:24px'><a class='btn' href='#experiences'>See all experiences</a></p></div></section>`;
   }
 }
@@ -161,18 +169,20 @@ class AboutView extends View {
 }
 class ServicesView extends View {
   html() {
-    return `<section><div class='wrap'><h1>Services & rates</h1><p class='muted'>Event staff rates are per person, per day. Consultancy is per person, per week. Larger event-staff bookings earn automatic discounts: 5% from 20 staff-days, 10% from 40.</p>
-<div class='grid'>${this.app.catalog.items.map(s => `<div class='card'><div class='ic'>${s.icon}</div><h3>${s.name}</h3><p class='muted'>${s.desc}</p><div class='price'>${money(s.rate)} / person / ${s.unit}</div></div>`).join('')}</div>
-<p style='margin-top:28px'><a class='btn' href='#book'>Build your booking</a></p></div></section>`;
+    return `<section><div class='wrap'><h1>Services & rates</h1><p class='muted'>Event staff rates are per person, per day. Larger bookings earn automatic discounts: 5% from 20 staff-days, 10% from 40.</p>
+<h2>Event staffing</h2>
+<div class='grid'>${this.app.catalog.staffing.map(s => `<div class='card'><div class='ic'>${s.icon}</div><h3>${s.name}</h3><p class='muted'>${s.desc}</p><div class='price'>${money(s.rate)} / person / ${s.unit}</div></div>`).join('')}</div>
+<p style='margin-top:28px'><a class='btn' href='#book'>Build your staffing booking</a></p>
+<h2 style='margin-top:48px'>Business & Marketing Consultancy</h2><p class='muted'>A separate service from event staffing. Priced per person, per week. Book it on its own, or alongside an event team.</p>${consultBand(this.app.catalog)}</div></section>`;
   }
 }
 class BookView extends View {
   html() {
     const c = this.app.cart;
     return `<section><div class='wrap'><h1>Book your staff</h1><div class='split'><div>
-${this.app.catalog.items.map(s => `<div class='card' style='margin-bottom:12px'><div class='top'><div><b>${s.icon} ${s.name}</b><div class='muted'>${money(s.rate)} / ${s.unit}</div></div>
+${this.app.catalog.staffing.map(s => `<div class='card' style='margin-bottom:12px'><div class='top'><div><b>${s.icon} ${s.name}</b><div class='muted'>${money(s.rate)} / ${s.unit}</div></div>
 <div class='qty'><button data-id='${s.id}' data-d='-1' aria-label='Fewer ${s.name}'>−</button><b>${c.lines[s.id] || 0}</b><button data-id='${s.id}' data-d='1' aria-label='More ${s.name}'>+</button></div></div></div>`).join('')}
-<label for='days'>Number of days (event staff)</label><input id='days' type='number' min='1' max='60' value='${c.days}'>${c.hasWeekly ? `<label for='weeks'>Consultancy duration (weeks)</label><input id='weeks' type='number' min='1' max='52' value='${c.weeks}'>` : ''}</div>
+<label for='days'>Number of days (event staff)</label><input id='days' type='number' min='1' max='60' value='${c.days}'>${c.lines.consult ? `<p class='muted' style='margin-top:16px'>Consultancy added: ${c.lines.consult} person(s) for ${c.weeks} week(s). <a href='#consultancy'>Edit</a></p>` : `<p class='muted' style='margin-top:16px'>Need business or marketing advice too? <a href='#consultancy'>Add consultancy</a></p>`}</div>
 <div class='card'><h3>Your booking</h3>${this.summary(c)}
 <a class='btn' href='#checkout' ${c.staff ? '' : `style='opacity:.5;pointer-events:none'`}>Continue to checkout</a></div></div></div></section>`;
   }
@@ -186,8 +196,24 @@ ${this.app.catalog.items.map(s => `<div class='card' style='margin-bottom:12px'>
     const c = this.app.cart;
     el.querySelectorAll('.qty button').forEach(b => b.onclick = () => { c.setQty(b.dataset.id, (c.lines[b.dataset.id] || 0) + +b.dataset.d); this.app.render(); });
     el.querySelector('#days').onchange = e => { c.setDays(e.target.value); this.app.render(); };
-    const wk = el.querySelector('#weeks');
-    if (wk) wk.onchange = e => { c.setWeeks(e.target.value); this.app.render(); };
+  }
+}
+class ConsultancyView extends View {
+  html() {
+    const c = this.app.cart, s = this.app.catalog.consultancy, q = c.lines.consult || 0;
+    return `<section><div class='wrap'><h1>${s.name}</h1><p class='muted'>${s.desc} This is a separate service from our event staffing. Book it on its own, or alongside a team of hostesses.</p>
+<div class='split'><div class='card'><div class='top'><div><b>${s.icon} Consultants</b><div class='muted'>${money(s.rate)} / person / week</div></div>
+<div class='qty'><button data-d='-1' aria-label='Fewer consultants'>\u2212</button><b>${q}</b><button data-d='1' aria-label='More consultants'>+</button></div></div>
+<label for='weeks'>Number of weeks</label><input id='weeks' type='number' min='1' max='52' value='${c.weeks}'>
+<h3 style='margin-top:24px'>How it works</h3><ol class='muted' style='margin:0;padding-left:20px'><li>Choose how many consultants and for how many weeks.</li><li>Check out and send us your booking on WhatsApp.</li><li>We confirm within 24 hours and agree your start date.</li></ol></div>
+<div class='card'><h3>Your booking</h3>${new BookView(this.app).summary(c)}
+<a class='btn' href='#checkout' ${c.staff ? '' : `style='opacity:.5;pointer-events:none'`}>Continue to checkout</a>
+<p class='muted' style='font-size:.9rem'>Want event staff as well? <a href='#book'>Add hostesses and more</a>.</p></div></div></div></section>`;
+  }
+  mount(el) {
+    const c = this.app.cart;
+    el.querySelectorAll('.qty button').forEach(b => b.onclick = () => { c.setQty('consult', (c.lines.consult || 0) + +b.dataset.d); this.app.render(); });
+    el.querySelector('#weeks').onchange = e => { c.setWeeks(e.target.value); this.app.render(); };
   }
 }
 class CheckoutView extends View {
@@ -197,8 +223,8 @@ class CheckoutView extends View {
     const err = k => `<div class='err' data-e='${k}'></div>`;
     return `<section><div class='wrap'><h1>Checkout</h1><form id='f' novalidate class='split'><div>
 <h3>Event details</h3>
-<label for='date'>Event date</label><input id='date' type='date' value='${esc(c.date)}'>${err('date')}
-<label for='venue'>Venue / location</label><input id='venue'>${err('venue')}
+<label for='date'>Event or start date</label><input id='date' type='date' value='${esc(c.date)}'>${err('date')}
+<label for='venue'>Venue / location (write Online for consultancy)</label><input id='venue'>${err('venue')}
 <h3 style='margin-top:24px'>Your details</h3>
 <label for='name'>Full name</label><input id='name' autocomplete='name'>${err('name')}
 <label for='phone'>Phone / WhatsApp</label><input id='phone' type='tel' autocomplete='tel'>${err('phone')}
@@ -355,13 +381,20 @@ class App {
       {q: 'Our conference check-in was seamless. Guests kept asking where we found such a polished team.', n: 'Corporate client, Douala'},
       {q: 'They made our wedding feel effortless. Warm, punctual and beautifully turned out.', n: 'Wedding client, Buea'},
       {q: 'Professional from the first call to the last guest. We will book again.', n: 'Product launch organiser, Yaoundé'}];
-    this.nav = {home: 'Home', about: 'About', services: 'Services', experiences: 'Experiences', book: 'Book', faq: 'FAQ', contact: 'Contact'};
-    this.titles = {home: 'Home', about: 'About', services: 'Services', experiences: 'Experiences', book: 'Book', checkout: 'Checkout', confirmation: 'Booking confirmed', faq: 'FAQ', contact: 'Contact'};
-    const views = {home: HomeView, about: AboutView, services: ServicesView, book: BookView, checkout: CheckoutView, confirmation: ConfirmView, faq: FaqView, contact: ContactView, experiences: ExperiencesView};
+    this.nav = {home: 'Home', about: 'About', services: 'Services', consultancy: 'Consultancy', experiences: 'Experiences', book: 'Book', faq: 'FAQ', contact: 'Contact'};
+    this.titles = {home: 'Home', about: 'About', services: 'Services', consultancy: 'Consultancy', experiences: 'Experiences', book: 'Book', checkout: 'Checkout', confirmation: 'Booking confirmed', faq: 'FAQ', contact: 'Contact'};
+    const views = {home: HomeView, about: AboutView, services: ServicesView, book: BookView, checkout: CheckoutView, confirmation: ConfirmView, faq: FaqView, contact: ContactView, experiences: ExperiencesView, consultancy: ConsultancyView};
     this.router = new Router(views, r => { this.route = r; this.render(); scrollTo(0, 0); });
     this.route = this.router.current(); this.banner = new ConnectionBanner(this); this.render();
   }
   render() {
+    // Guard: a focused field being replaced can trigger another render mid-update.
+    if (this._busy) { this._again = true; return; }
+    this._busy = true;
+    try { this.draw(); } finally { this._busy = false; }
+    if (this._again) { this._again = false; this.render(); }
+  }
+  draw() {
     const view = new (this.router.routes[this.route])(this);
     const el = document.getElementById('app'); el.innerHTML = view.html(); view.mount(el);
     document.title = this.titles[this.route] + ' | Host with the Most Agency';

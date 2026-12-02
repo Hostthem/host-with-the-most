@@ -1,8 +1,8 @@
 // Service worker: lets the site open and work without internet.
-const CACHE = 'hwtm-v1';
+const CACHE = 'hwtm-v2';
 const CORE = ['./', 'index.html', 'style.css', 'app.js', 'logo.js', 'logo.png', 'manifest.json', 'icon.svg'];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => c.add(new Request(u, {cache: 'reload'})).catch(() => {})))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
