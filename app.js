@@ -169,11 +169,12 @@ class AboutView extends View {
 }
 class ServicesView extends View {
   html() {
-    return `<section><div class='wrap'><h1>Services & rates</h1><p class='muted'>Event staff rates are per person, per day. Larger bookings earn automatic discounts: 5% from 20 staff-days, 10% from 40.</p>
+    return `<section><div class='wrap'><h1>Services & rates</h1><p class='muted'>We offer two kinds of service: event staffing, and business & marketing consultancy.</p>
 <h2>Event staffing</h2>
+<p class='muted'>Event staff rates are per person, per day. Larger bookings earn automatic discounts: 5% from 20 staff-days, 10% from 40.</p>
 <div class='grid'>${this.app.catalog.staffing.map(s => `<div class='card'><div class='ic'>${s.icon}</div><h3>${s.name}</h3><p class='muted'>${s.desc}</p><div class='price'>${money(s.rate)} / person / ${s.unit}</div></div>`).join('')}</div>
 <p style='margin-top:28px'><a class='btn' href='#book'>Build your staffing booking</a></p>
-<h2 style='margin-top:48px'>Business & Marketing Consultancy</h2><p class='muted'>A separate service from event staffing. Priced per person, per week. Book it on its own, or alongside an event team.</p>${consultBand(this.app.catalog)}</div></section>`;
+<p class='tag' style='margin-top:48px'>Separate service</p><h2>Business & Marketing Consultancy</h2><p class='muted'>A separate service from event staffing. Priced per person, per week. Book it on its own, or alongside an event team.</p>${consultBand(this.app.catalog)}</div></section>`;
   }
 }
 class BookView extends View {

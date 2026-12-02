@@ -27,7 +27,11 @@
 <script src='logo.js' defer></script>
 <script src='app.js' defer></script>
 <script>
-if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
+if ('serviceWorker' in navigator) {
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !window.__reloaded) { window.__reloaded = true; location.reload(); } });
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
+}
 const hd = document.querySelector('header'), mb = document.getElementById('menu');
 mb.addEventListener('click', () => { const o = hd.classList.toggle('open'); mb.setAttribute('aria-expanded', o); });
 addEventListener('hashchange', () => { hd.classList.remove('open'); mb.setAttribute('aria-expanded', 'false'); });
