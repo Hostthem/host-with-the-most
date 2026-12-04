@@ -151,6 +151,7 @@ class HomeView extends View {
 <a class='btn' href='#book'>Book your staff</a><a class='btn alt' href='#services'>See services</a><a class='btn wa' href='https://wa.me/${WA}' target='_blank' rel='noopener'>Chat on WhatsApp</a></div></div>
 <section><div class='wrap'><h2>Event staffing</h2><div class='grid'>${a.catalog.staffing.map(s => `<div class='card'><div class='ic'>${s.icon}</div><h3>${s.name}</h3><p class='muted'>${s.desc}</p><div class='price'>from ${money(s.rate)} / ${s.unit}</div></div>`).join('')}</div></div></section>
 <section class='alt-bg'><div class='wrap'><h2>Business & Marketing Consultancy</h2>${consultBand(a.catalog)}</div></section>
+<section><div class='wrap'><h2>Real Estate</h2>${propertyBand()}</div></section>
 <section><div class='wrap'><div class='stats'><div><b>500+</b>events staffed</div><div><b>10 to 200</b>team sizes</div><div><b>24h</b>quote response</div></div></div></section>
 <section><div class='wrap'><h2>Real events, real moments</h2><p class='muted'>Photos and videos from events our team has worked.</p>${new Gallery().html()}<p style='margin-top:24px'><a class='btn' href='#experiences'>See all experiences</a></p></div></section>`;
   }
@@ -169,12 +170,13 @@ class AboutView extends View {
 }
 class ServicesView extends View {
   html() {
-    return `<section><div class='wrap'><h1>Services & rates</h1><p class='muted'>We offer two kinds of service: event staffing, and business & marketing consultancy.</p>
+    return `<section><div class='wrap'><h1>Services & rates</h1><p class='muted'>We offer three kinds of service: event staffing, business & marketing consultancy, and real estate.</p>
 <h2>Event staffing</h2>
 <p class='muted'>Event staff rates are per person, per day. Larger bookings earn automatic discounts: 5% from 20 staff-days, 10% from 40.</p>
 <div class='grid'>${this.app.catalog.staffing.map(s => `<div class='card'><div class='ic'>${s.icon}</div><h3>${s.name}</h3><p class='muted'>${s.desc}</p><div class='price'>${money(s.rate)} / person / ${s.unit}</div></div>`).join('')}</div>
 <p style='margin-top:28px'><a class='btn' href='#book'>Build your staffing booking</a></p>
-<p class='tag' style='margin-top:48px'>Separate service</p><h2>Business & Marketing Consultancy</h2><p class='muted'>A separate service from event staffing. Priced per person, per week. Book it on its own, or alongside an event team.</p>${consultBand(this.app.catalog)}</div></section>`;
+<p class='tag' style='margin-top:48px'>Separate service</p><h2>Business & Marketing Consultancy</h2><p class='muted'>A separate service from event staffing. Priced per person, per week. Book it on its own, or alongside an event team.</p>${consultBand(this.app.catalog)}
+<p class='tag' style='margin-top:48px'>Real estate</p><h2>Buy, sell or manage property</h2><p class='muted'>A separate service from event staffing and consultancy. No sale, no fee: you pay us only if a sale closes.</p>${propertyBand()}</div></section>`;
   }
 }
 class BookView extends View {
@@ -296,6 +298,82 @@ class ExperiencesView extends View {
 <p style='margin-top:28px'><a class='btn' href='#book'>Book your staff</a> <a class='btn wa' href='https://wa.me/${WA}' target='_blank' rel='noopener'>Chat on WhatsApp</a></p></div></section>`;
   }
 }
+/* ---------- Real estate: buy, sell or manage ---------- */
+const PROPERTY_AREAS = 'Molyko, Bonduma, Great Soppo, Bokwango';
+const PROPERTY_INTENTS = {buy: 'Buy a property', sell: 'Sell a property', manage: 'Have you manage my property'};
+const propertyBand = () => `<div class='card feature'><div class='ic'>🏡</div><div><h3>Real Estate: buy, sell or manage</h3><p class='muted'>We work with serious cash buyers looking for land in ${PROPERTY_AREAS}, plus houses, plots and uncompleted buildings. Selling? We bring you a buyer, and you pay us only if the sale closes. We can also manage your property for you.</p><p><a class='btn' href='#property'>Buy, sell or manage a property</a></p></div></div>`;
+
+class PropertyEnquiry {
+  constructor(d) { this.d = d; }
+  get message() {
+    const d = this.d;
+    const L = ['*Property enquiry: ' + PROPERTY_INTENTS[d.intent] + '*', 'Name: ' + d.name.trim(), 'Phone: ' + d.phone.trim(), 'Property type: ' + d.type, (d.intent === 'buy' ? 'Areas wanted: ' : 'Location: ') + d.location.trim()];
+    if (d.intent === 'buy' && d.budget) L.push('Budget: ' + d.budget + ' FRS');
+    if (d.intent === 'sell') {
+      if (d.price) L.push('Asking price: ' + d.price + ' FRS');
+      L.push('Documents: ' + (d.docs.length ? d.docs.join(', ') : 'not yet'));
+    }
+    if (d.intent === 'manage' && d.count) L.push('Number of properties: ' + d.count);
+    if (d.notes) L.push('Notes: ' + d.notes);
+    if (d.intent === 'sell') L.push('I will send pictures or video and my documents in this chat.');
+    return L.join(String.fromCharCode(10));
+  }
+  validate() {
+    const d = this.d, e = {};
+    if (!d.intent) e.intent = 'Please choose buy, sell or manage.';
+    if (!d.name.trim()) e.name = 'Your name is required.';
+    if (digits(d.phone).length < 8) e.phone = 'Enter a valid phone number.';
+    if (!d.location.trim()) e.location = 'Please tell us the location.';
+    return e;
+  }
+}
+class PropertyView extends View {
+  html() {
+    const err = k => `<div class='err' data-e='${k}'></div>`;
+    const intents = Object.entries(PROPERTY_INTENTS).map(([k, v]) => `<label><input type='radio' name='intent' value='${k}'> ${v}</label>`).join('');
+    const doc = v => `<label style='display:flex;gap:8px;font-weight:400'><input type='checkbox' class='doc' value='${v}' style='width:auto'> ${v}</label>`;
+    return `<section><div class='wrap'><h1>Real Estate: buy, sell or manage</h1><p class='muted'>Tell us what you need and we will take it from there.</p>
+<div class='split'><div class='card'><h3>We work with serious cash buyers looking for</h3><ul class='muted'><li>Land in ${PROPERTY_AREAS}</li><li>Houses, plots and uncompleted buildings</li></ul>
+<h3 style='margin-top:20px'>Want to sell quickly? Send us</h3><ol class='muted'><li>Location</li><li>Pictures or video</li><li>Your asking price</li><li>Your documents (title or sales agreement)</li></ol>
+<p class='price'>We bring you a buyer. You pay us only if the sale closes.</p>
+<h3 style='margin-top:20px'>Property management</h3><p class='muted'>Let us look after your property while you get on with life.</p></div>
+<form id='pf' class='card' novalidate><h3>What would you like to do?</h3><div class='pay'>${intents}</div>${err('intent')}
+<label for='pn'>Your name</label><input id='pn' autocomplete='name'>${err('name')}
+<label for='pp'>Phone / WhatsApp</label><input id='pp' type='tel' autocomplete='tel'>${err('phone')}
+<label for='pt'>Property type</label><select id='pt'><option>Land</option><option>House</option><option>Plot</option><option>Uncompleted building</option><option>Other</option></select>
+<label for='pl' id='pllabel'>Location</label><input id='pl' placeholder='e.g. Molyko'>${err('location')}
+<div id='pbuy' hidden><label for='pb'>Your budget (FRS)</label><input id='pb' inputmode='numeric'></div>
+<div id='psell' hidden><label for='ppr'>Your asking price (FRS)</label><input id='ppr' inputmode='numeric'><label>Documents you have</label>${doc('Land title')}${doc('Sales agreement')}
+<p class='muted' style='font-size:.9rem'>After you send, please share pictures or video of the property in the WhatsApp chat. You pay us only if the sale closes.</p></div>
+<div id='pmanage' hidden><label for='pc'>How many properties?</label><input id='pc' inputmode='numeric'></div>
+<label for='pnote'>Anything else we should know?</label><textarea id='pnote' rows='3'></textarea>
+<label for='pline'>Send to</label><select id='pline'>${WA_LINES.map((l, i) => `<option value='${i}'>${l.display}</option>`).join('')}</select>
+<button class='btn wa' type='submit' style='margin-top:16px'>Send on WhatsApp</button></form></div></div></section>`;
+  }
+  mount(el) {
+    const f = el.querySelector('#pf'), g = id => f.querySelector('#' + id);
+    const intent = () => { const r = f.querySelector('input[name=intent]:checked'); return r ? r.value : ''; };
+    const labels = {buy: 'Areas you are interested in', sell: 'Where is the property?', manage: 'Where is the property?'};
+    const refresh = () => {
+      const i = intent();
+      g('pbuy').hidden = i !== 'buy'; g('psell').hidden = i !== 'sell'; g('pmanage').hidden = i !== 'manage';
+      g('pllabel').textContent = labels[i] || 'Location';
+      g('pl').placeholder = i === 'buy' ? PROPERTY_AREAS : 'e.g. Molyko';
+    };
+    f.querySelectorAll('input[name=intent]').forEach(r => r.onchange = refresh);
+    f.onsubmit = e => {
+      e.preventDefault();
+      const d = {intent: intent(), name: g('pn').value, phone: g('pp').value, type: g('pt').value, location: g('pl').value, budget: g('pb').value.trim(), price: g('ppr').value.trim(), count: g('pc').value.trim(), notes: g('pnote').value.trim(), docs: [...f.querySelectorAll('.doc:checked')].map(c => c.value)};
+      const q = new PropertyEnquiry(d), errs = q.validate();
+      f.querySelectorAll('[data-e]').forEach(n => n.textContent = errs[n.dataset.e] || '');
+      if (Object.keys(errs).length) { const first = f.querySelector('.err:not(:empty)'); if (first) first.scrollIntoView({block: 'center'}); return; }
+      const text = q.message;
+      window.open(waLink(text, +g('pline').value), '_blank', 'noopener');
+      f.innerHTML = `<h3>Thank you, ${esc(d.name.trim().split(' ')[0])}!</h3><p class='muted'>WhatsApp should have opened with your details. If not, tap a button below.${d.intent === 'sell' ? ' Then send us pictures or video of the property and your documents in the same chat.' : ''}</p>${WA_LINES.map((l, i) => `<a class='btn wa' style='margin:4px 8px 4px 0' href='${esc(waLink(text, i))}' target='_blank' rel='noopener'>Send to ${l.display}</a>`).join('')}`;
+    };
+  }
+}
+
 class FaqView extends View {
   html() {
     const q = [['How far ahead should I book?', 'Two weeks is ideal. For large events or peak season, book a month ahead. Last-minute requests are welcome and handled as availability allows.'],
@@ -383,9 +461,9 @@ class App {
       {q: 'Our conference check-in was seamless. Guests kept asking where we found such a polished team.', n: 'Corporate client, Douala'},
       {q: 'They made our wedding feel effortless. Warm, punctual and beautifully turned out.', n: 'Wedding client, Buea'},
       {q: 'Professional from the first call to the last guest. We will book again.', n: 'Product launch organiser, Yaoundé'}];
-    this.nav = {home: 'Home', about: 'About', services: 'Services', consultancy: 'Consultancy', experiences: 'Experiences', book: 'Book', faq: 'FAQ', contact: 'Contact'};
-    this.titles = {home: 'Home', about: 'About', services: 'Services', consultancy: 'Consultancy', experiences: 'Experiences', book: 'Book', checkout: 'Checkout', confirmation: 'Booking confirmed', faq: 'FAQ', contact: 'Contact'};
-    const views = {home: HomeView, about: AboutView, services: ServicesView, book: BookView, checkout: CheckoutView, confirmation: ConfirmView, faq: FaqView, contact: ContactView, experiences: ExperiencesView, consultancy: ConsultancyView};
+    this.nav = {home: 'Home', about: 'About', services: 'Services', consultancy: 'Consultancy', property: 'Real Estate', experiences: 'Experiences', book: 'Book', faq: 'FAQ', contact: 'Contact'};
+    this.titles = {home: 'Home', about: 'About', services: 'Services', consultancy: 'Consultancy', property: 'Real Estate', experiences: 'Experiences', book: 'Book', checkout: 'Checkout', confirmation: 'Booking confirmed', faq: 'FAQ', contact: 'Contact'};
+    const views = {home: HomeView, about: AboutView, services: ServicesView, book: BookView, checkout: CheckoutView, confirmation: ConfirmView, faq: FaqView, contact: ContactView, experiences: ExperiencesView, consultancy: ConsultancyView, property: PropertyView};
     this.router = new Router(views, r => { this.route = r; this.render(); scrollTo(0, 0); });
     this.route = this.router.current(); this.banner = new ConnectionBanner(this); this.render();
   }
